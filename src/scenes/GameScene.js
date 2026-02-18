@@ -68,6 +68,11 @@ export class GameScene extends Phaser.Scene {
     // Muzzle flash effect
     this.muzzleFlash = null;
     
+    // Slow reload wheel
+    this.reloadWheel = null;
+    this.reloadWheelBg = null;
+    this.reloadProgress = 0;
+    
     // Audio generator for sound effects
     this.audio = null;
     
@@ -122,6 +127,10 @@ export class GameScene extends Phaser.Scene {
       // Create muzzle flash effect
       this.createMuzzleFlash();
       debug.info('GameScene', 'Muzzle flash created');
+      
+      // Create slow reload wheel
+      this.createReloadWheel();
+      debug.info('GameScene', 'Reload wheel created');
       
       // Initialize audio generator
       this.audio = new AudioGenerator(this);
@@ -359,6 +368,116 @@ export class GameScene extends Phaser.Scene {
   }
   
   /**
+   * Create the slow reload wheel indicator
+   */
+  createReloadWheel() {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+    const radius = 40;
+    
+    // Background circle (dark, semi-transparent)
+    this.reloadWheelBg = this.add.graphics();
+    this.reloadWheelBg.setDepth(998);
+    this.reloadWheelBg.setAlpha(0);
+    
+    // Progress arc (will be redrawn each frame)
+    this.reloadWheel = this.add.graphics();
+    this.reloadWheel.setDepth(999);
+    this.reloadWheel.setAlpha(0);
+    
+    // "SLOW RELOAD" text
+    this.reloadText = this.add.text(cx, cy + radius + 20, 'SLOW RELOAD', {
+      fontFamily: GAME_CONFIG.UI_FONT,
+      fontSize: '16px',
+      color: '#ff6644',
+      stroke: '#000000',
+      strokeThickness: 3,
+    });
+    this.reloadText.setOrigin(0.5);
+    this.reloadText.setDepth(999);
+    this.reloadText.setAlpha(0);
+  }
+  
+  /**
+   * Show the slow reload wheel and start animating
+   * 
+   * @param {number} duration - Duration of reload in ms
+   */
+  startSlowReload(duration) {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+    const radius = 40;
+    
+    // Draw background circle
+    this.reloadWheelBg.clear();
+    this.reloadWheelBg.fillStyle(0x000000, 0.5);
+    this.reloadWheelBg.fillCircle(cx, cy, radius + 5);
+    this.reloadWheelBg.lineStyle(4, 0x333333);
+    this.reloadWheelBg.strokeCircle(cx, cy, radius);
+    
+    // Fade in
+    this.reloadWheelBg.setAlpha(0);
+    this.reloadWheel.setAlpha(0);
+    this.reloadText.setAlpha(0);
+    
+    this.tweens.add({
+      targets: [this.reloadWheelBg, this.reloadWheel, this.reloadText],
+      alpha: 1,
+      duration: 150,
+    });
+    
+    // Animate the progress
+    this.reloadProgress = 0;
+    this.reloadStartTime = this.time.now;
+    this.reloadDuration = duration;
+    this.isShowingReloadWheel = true;
+  }
+  
+  /**
+   * Update the reload wheel progress
+   */
+  updateReloadWheel() {
+    if (!this.isShowingReloadWheel) return;
+    
+    const elapsed = this.time.now - this.reloadStartTime;
+    this.reloadProgress = Math.min(elapsed / this.reloadDuration, 1);
+    
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+    const radius = 40;
+    
+    // Redraw progress arc
+    this.reloadWheel.clear();
+    this.reloadWheel.lineStyle(6, 0xff6644);
+    
+    // Draw arc from top, clockwise
+    const startAngle = -Math.PI / 2;
+    const endAngle = startAngle + (Math.PI * 2 * this.reloadProgress);
+    
+    this.reloadWheel.beginPath();
+    this.reloadWheel.arc(cx, cy, radius, startAngle, endAngle, false);
+    this.reloadWheel.strokePath();
+    
+    // If complete, hide the wheel
+    if (this.reloadProgress >= 1) {
+      this.hideReloadWheel();
+    }
+  }
+  
+  /**
+   * Hide the reload wheel
+   */
+  hideReloadWheel() {
+    this.isShowingReloadWheel = false;
+    
+    this.tweens.add({
+      targets: [this.reloadWheelBg, this.reloadWheel, this.reloadText],
+      alpha: 0,
+      duration: 150,
+    });
+  }
+  
+  /**
    * Set up input handlers
    */
   setupInput() {
@@ -398,6 +517,7 @@ export class GameScene extends Phaser.Scene {
         // Emergency reload - give 1 bullet after cooldown
         if (!this.player.isEmergencyReloading) {
           this.player.emergencyReload();
+          this.startSlowReload(2000); // 2 second reload
         }
       }
       return;
@@ -456,6 +576,11 @@ export class GameScene extends Phaser.Scene {
         
         // Remove from array
         this.ammoPickups.splice(i, 1);
+        
+        // Hide reload wheel since we got ammo
+        if (this.isShowingReloadWheel) {
+          this.hideReloadWheel();
+        }
         
         // Update UI
         this.updateUI();
@@ -749,6 +874,9 @@ export class GameScene extends Phaser.Scene {
         this.spawnAmmoPickup();
         this.lastAmmoSpawnTime = time;
       }
+      
+      // Update reload wheel if showing
+      this.updateReloadWheel();
       
     } catch (error) {
       debug.error('GameScene', 'Error in update():', error);
