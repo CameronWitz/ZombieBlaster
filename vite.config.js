@@ -9,8 +9,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Base path for deployment (use './' for relative paths)
-  base: './',
+  // Base path for GitHub Pages (change 'ZombieBlaster' to your repo name)
+  base: '/ZombieBlaster/',
   
   // Development server options
   server: {
