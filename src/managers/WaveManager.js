@@ -137,7 +137,8 @@ export class WaveManager {
     text.setAlpha(0);
     
     // Animate: fade in, pause, fade out
-    this.scene.tweens.timeline({
+    // Using tweens.chain (Phaser 3.60+) instead of deprecated timeline
+    this.scene.tweens.chain({
       targets: text,
       tweens: [
         { alpha: 1, scale: 1.2, duration: 300 },
