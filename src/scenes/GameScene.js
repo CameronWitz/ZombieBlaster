@@ -24,6 +24,7 @@ import { getZombieTypesForWave, selectWeightedZombieType } from '../config/zombi
 import { WAVE_CONFIG, getWaveParams } from '../config/waves.config.js';
 import { Zombie } from '../entities/Zombie.js';
 import { Player } from '../entities/Player.js';
+import { AmmoPickup } from '../entities/AmmoPickup.js';
 import { WaveManager } from '../managers/WaveManager.js';
 import { debug } from '../utils/debug.js';
 import { AudioGenerator } from '../utils/AudioGenerator.js';
@@ -69,6 +70,13 @@ export class GameScene extends Phaser.Scene {
     
     // Audio generator for sound effects
     this.audio = null;
+    
+    // Ammo pickups
+    this.ammoPickups = [];
+    this.lastAmmoSpawnTime = 0;
+    
+    // Score display (for tweening)
+    this.displayedScore = 0;
     
     // Input state
     this.canShoot = true;
@@ -176,8 +184,13 @@ export class GameScene extends Phaser.Scene {
   createUI() {
     const { WIDTH, HEIGHT, UI_FONT, UI_COLOR } = GAME_CONFIG;
     
-    // Score display (top left)
-    this.ui.scoreText = this.add.text(20, 20, 'Score: 0', {
+    // Skull icon for score (top left)
+    this.ui.skullIcon = this.add.image(25, 28, 'skull_icon');
+    this.ui.skullIcon.setScale(1.2);
+    this.ui.skullIcon.setDepth(100);
+    
+    // Score display (next to skull)
+    this.ui.scoreText = this.add.text(50, 20, '0', {
       fontFamily: UI_FONT,
       fontSize: '28px',
       color: UI_COLOR,
@@ -254,8 +267,8 @@ export class GameScene extends Phaser.Scene {
    * Update UI displays
    */
   updateUI() {
-    // Score
-    this.ui.scoreText.setText(`Score: ${this.score}`);
+    // Score (displayed score is tweened separately)
+    this.ui.scoreText.setText(`${Math.floor(this.displayedScore)}`);
     
     // Wave
     this.ui.waveText.setText(`Wave ${this.currentWave}`);
@@ -273,12 +286,16 @@ export class GameScene extends Phaser.Scene {
       this.ui.healthBar.setFillStyle(0xff0000); // Red
     }
     
-    // Ammo
+    // Ammo - show bullet count and warning if low
     const weapon = this.player.getCurrentWeapon();
-    const ammoDisplay = this.player.isReloading
-      ? 'RELOADING...'
-      : `${this.player.currentAmmo} / ${weapon.magazineSize}`;
-    this.ui.ammoText.setText(ammoDisplay);
+    let ammoColor = '#ffffff';
+    if (this.player.currentAmmo === 0) {
+      ammoColor = '#ff4444';
+    } else if (this.player.currentAmmo <= 3) {
+      ammoColor = '#ffff44';
+    }
+    this.ui.ammoText.setStyle({ color: ammoColor });
+    this.ui.ammoText.setText(`Ammo: ${this.player.currentAmmo}`);
   }
   
   /**
@@ -357,11 +374,6 @@ export class GameScene extends Phaser.Scene {
       this.crosshair.setPosition(pointer.x, pointer.y);
     });
     
-    // Keyboard: R to reload
-    this.input.keyboard.on('keydown-R', () => {
-      this.player.reload();
-    });
-    
     // Keyboard: ESC to pause (future feature)
     this.input.keyboard.on('keydown-ESC', () => {
       // TODO: Implement pause menu
@@ -379,9 +391,14 @@ export class GameScene extends Phaser.Scene {
     
     // Check if weapon can fire (fire rate, ammo, reloading)
     if (!this.player.canShoot()) {
-      // Play empty click if out of ammo and not reloading
-      if (this.player.currentAmmo <= 0 && !this.player.isReloading) {
+      // Play empty click if out of ammo
+      if (this.player.currentAmmo <= 0) {
         this.audio?.playEmptyClick();
+        
+        // Emergency reload - give 1 bullet after cooldown
+        if (!this.player.isEmergencyReloading) {
+          this.player.emergencyReload();
+        }
       }
       return;
     }
@@ -395,11 +412,14 @@ export class GameScene extends Phaser.Scene {
     // Show muzzle flash
     this.showMuzzleFlash(pointer.x, pointer.y);
     
-    // Check for zombie hits at the click position
-    const hitSomething = this.checkHit(pointer.x, pointer.y);
+    // First check for ammo pickup hits (priority)
+    const hitAmmo = this.checkAmmoHit(pointer.x, pointer.y);
     
-    // Play hit sound if we hit something
-    if (hitSomething) {
+    // Then check for zombie hits
+    const hitZombie = this.checkHit(pointer.x, pointer.y);
+    
+    // Play hit sound if we hit a zombie
+    if (hitZombie) {
       this.audio?.playZombieHit();
     }
     
@@ -416,6 +436,47 @@ export class GameScene extends Phaser.Scene {
     
     // Screen shake on shot (subtle)
     this.cameras.main.shake(30, 0.002);
+  }
+  
+  /**
+   * Check if shot hit any ammo pickups
+   * 
+   * @param {number} x - Click X position
+   * @param {number} y - Click Y position
+   * @returns {boolean} Whether an ammo pickup was hit
+   */
+  checkAmmoHit(x, y) {
+    for (let i = this.ammoPickups.length - 1; i >= 0; i--) {
+      const pickup = this.ammoPickups[i];
+      
+      if (pickup.isActive && pickup.containsPoint(x, y)) {
+        // Collect the ammo
+        const amount = pickup.collect();
+        this.player.addAmmo(amount);
+        
+        // Remove from array
+        this.ammoPickups.splice(i, 1);
+        
+        // Update UI
+        this.updateUI();
+        
+        return true;
+      }
+    }
+    return false;
+  }
+  
+  /**
+   * Spawn an ammo pickup
+   */
+  spawnAmmoPickup() {
+    const pickup = new AmmoPickup(this, {
+      ammoAmount: 3 + Math.floor(Math.random() * 3), // 3-5 bullets
+      y: 150 + Math.random() * 250, // Random height in upper-middle area
+    });
+    
+    this.ammoPickups.push(pickup);
+    debug.debug('GameScene', 'Spawned ammo pickup');
   }
   
   /**
@@ -541,15 +602,41 @@ export class GameScene extends Phaser.Scene {
   }
   
   /**
-   * Add points to the score
+   * Add points to the score with arcade flair
    * 
    * @param {number} points - Points to add
    */
   addScore(points) {
     this.score += points;
-    this.updateUI();
     
-    // TODO: Implement combo system
+    // Play arcade kill sound
+    this.audio?.playArcadeKill();
+    
+    // Tween the displayed score up
+    this.tweens.add({
+      targets: this,
+      displayedScore: this.score,
+      duration: 300,
+      ease: 'Power2',
+      onUpdate: () => {
+        this.ui.scoreText.setText(`${Math.floor(this.displayedScore)}`);
+      },
+    });
+    
+    // Pulse the skull icon
+    this.tweens.add({
+      targets: this.ui.skullIcon,
+      scale: 1.6,
+      duration: 100,
+      yoyo: true,
+      ease: 'Power2',
+    });
+    
+    // Flash the score text
+    this.ui.scoreText.setStyle({ color: '#ffff00' });
+    this.time.delayedCall(150, () => {
+      this.ui.scoreText.setStyle({ color: GAME_CONFIG.UI_COLOR });
+    });
   }
   
   /**
@@ -644,6 +731,25 @@ export class GameScene extends Phaser.Scene {
           this.zombieInstances.splice(i, 1);
         }
       }
+      
+      // Update ammo pickups
+      for (let i = this.ammoPickups.length - 1; i >= 0; i--) {
+        const pickup = this.ammoPickups[i];
+        
+        if (!pickup || !pickup.isActive) {
+          this.ammoPickups.splice(i, 1);
+          continue;
+        }
+        
+        pickup.update(time, delta);
+      }
+      
+      // Spawn ammo pickups randomly (every 4-8 seconds)
+      if (time - this.lastAmmoSpawnTime > 4000 + Math.random() * 4000) {
+        this.spawnAmmoPickup();
+        this.lastAmmoSpawnTime = time;
+      }
+      
     } catch (error) {
       debug.error('GameScene', 'Error in update():', error);
       console.error(error.stack);

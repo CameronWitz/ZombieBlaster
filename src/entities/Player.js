@@ -39,8 +39,11 @@ export class Player {
     /** Current ammo in magazine */
     this.currentAmmo = WEAPONS.pistol.magazineSize;
     
-    /** Is the player currently reloading? */
+    /** Is the player currently reloading? (legacy, not used with pickups) */
     this.isReloading = false;
+    
+    /** Is the player doing an emergency reload? */
+    this.isEmergencyReloading = false;
     
     /** Timestamp of last shot (for fire rate) */
     this.lastShotTime = 0;
@@ -114,34 +117,49 @@ export class Player {
   }
   
   /**
-   * Start reloading
+   * Add ammo (from pickup)
+   * 
+   * @param {number} amount - Amount of ammo to add
+   */
+  addAmmo(amount) {
+    const weapon = this.getCurrentWeapon();
+    this.currentAmmo = Math.min(this.currentAmmo + amount, weapon.magazineSize);
+    
+    // Cancel emergency reload if we got ammo
+    this.isEmergencyReloading = false;
+  }
+  
+  /**
+   * Emergency reload - gives 1 bullet after a longer delay
+   * Used when player is completely out of ammo and has no pickups
+   */
+  emergencyReload() {
+    if (this.isEmergencyReloading) return;
+    
+    this.isEmergencyReloading = true;
+    
+    // Longer delay for emergency reload (2 seconds)
+    this.scene.time.delayedCall(2000, () => {
+      if (this.isEmergencyReloading && this.currentAmmo === 0) {
+        this.currentAmmo = 1;
+        this.isEmergencyReloading = false;
+        
+        // Play reload sound
+        if (this.scene.audio) {
+          this.scene.audio.playReload();
+        }
+        
+        this.scene.updateUI();
+      }
+    });
+  }
+  
+  /**
+   * Start reloading (legacy - kept for compatibility)
    */
   reload() {
-    // Don't reload if already reloading
-    if (this.isReloading) return;
-    
-    // Don't reload if magazine is full
-    const weapon = this.getCurrentWeapon();
-    if (this.currentAmmo >= weapon.magazineSize) return;
-    
-    this.isReloading = true;
-    
-    // Play reload sound
-    if (this.scene.audio) {
-      this.scene.audio.playReload();
-    }
-    
-    // Update UI to show "RELOADING..."
-    this.scene.updateUI();
-    
-    // Wait for reload time, then refill ammo
-    this.scene.time.delayedCall(weapon.reloadTimeMs, () => {
-      this.currentAmmo = weapon.magazineSize;
-      this.isReloading = false;
-      
-      // Update UI
-      this.scene.updateUI();
-    });
+    // With the pickup system, this is now handled differently
+    // Emergency reload is automatic when out of ammo
   }
   
   /**

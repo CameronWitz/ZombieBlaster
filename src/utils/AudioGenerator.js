@@ -288,6 +288,94 @@ export class AudioGenerator {
   }
   
   /**
+   * Play arcade coin/kill sound - satisfying cha-ching!
+   */
+  playArcadeKill() {
+    if (!this.initialized || !this.audioContext) return;
+    this.resume();
+    
+    const ctx = this.audioContext;
+    const now = ctx.currentTime;
+    
+    // High pitched "ding" 
+    const ding = ctx.createOscillator();
+    ding.type = 'sine';
+    ding.frequency.setValueAtTime(1800, now);
+    ding.frequency.exponentialRampToValueAtTime(2400, now + 0.05);
+    
+    const dingGain = ctx.createGain();
+    dingGain.gain.setValueAtTime(0.3, now);
+    dingGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+    
+    ding.connect(dingGain);
+    dingGain.connect(ctx.destination);
+    
+    // Second harmonic for richness
+    const ding2 = ctx.createOscillator();
+    ding2.type = 'sine';
+    ding2.frequency.setValueAtTime(2400, now);
+    ding2.frequency.exponentialRampToValueAtTime(3200, now + 0.05);
+    
+    const ding2Gain = ctx.createGain();
+    ding2Gain.gain.setValueAtTime(0.15, now);
+    ding2Gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+    
+    ding2.connect(ding2Gain);
+    ding2Gain.connect(ctx.destination);
+    
+    // Little sparkle noise
+    const noiseBuffer = this.createNoiseBuffer(0.08);
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'highpass';
+    noiseFilter.frequency.value = 4000;
+    
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.05, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+    
+    noise.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    
+    ding.start(now);
+    ding.stop(now + 0.2);
+    ding2.start(now);
+    ding2.stop(now + 0.15);
+    noise.start(now);
+    noise.stop(now + 0.1);
+  }
+  
+  /**
+   * Play ammo pickup sound
+   */
+  playAmmoPickup() {
+    if (!this.initialized || !this.audioContext) return;
+    this.resume();
+    
+    const ctx = this.audioContext;
+    const now = ctx.currentTime;
+    
+    // Rising "bloop" sound
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(400, now);
+    osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+    
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+    
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+  
+  /**
    * Create a buffer of white noise
    * 
    * @param {number} duration - Duration in seconds

@@ -208,6 +208,11 @@ export class BootScene extends Phaser.Scene {
       graphics.clear();
     }
     
+    // Create skull icon for score display
+    if (!this.textures.exists('skull_icon')) {
+      this.createSkullIcon(graphics);
+    }
+    
     // Clean up the graphics object
     graphics.destroy();
   }
@@ -411,6 +416,54 @@ export class BootScene extends Phaser.Scene {
       graphics.fillRect(x - crossW / 2, y - h - crossH, crossW, crossH);
       graphics.fillRect(x - crossH / 3, y - h - crossH * 0.7, crossH * 0.7, crossW);
     }
+  }
+  
+  /**
+   * Create a skull icon for the score display
+   */
+  createSkullIcon(graphics) {
+    const size = 32;
+    const cx = size / 2;
+    const cy = size / 2;
+    
+    // Skull outline (greenish zombie color)
+    graphics.fillStyle(0x7cba5f);
+    
+    // Main skull shape (rounded)
+    graphics.fillCircle(cx, cy - 2, 12);
+    graphics.fillRoundedRect(cx - 10, cy, 20, 12, 4);
+    
+    // Darker shade for depth
+    graphics.fillStyle(0x5a8a45);
+    graphics.fillCircle(cx - 1, cy, 11);
+    
+    // Eye sockets (dark)
+    graphics.fillStyle(0x1a1a1a);
+    graphics.fillCircle(cx - 5, cy - 3, 4);
+    graphics.fillCircle(cx + 5, cy - 3, 4);
+    
+    // Eye glow (red/orange for zombie)
+    graphics.fillStyle(0xff4444);
+    graphics.fillCircle(cx - 5, cy - 3, 2);
+    graphics.fillCircle(cx + 5, cy - 3, 2);
+    
+    // Nose hole
+    graphics.fillStyle(0x1a1a1a);
+    graphics.fillTriangle(cx, cy + 1, cx - 2, cy + 5, cx + 2, cy + 5);
+    
+    // Teeth
+    graphics.fillStyle(0xccccaa);
+    for (let i = 0; i < 4; i++) {
+      graphics.fillRect(cx - 7 + i * 4, cy + 8, 3, 5);
+    }
+    
+    // Cracks for zombie effect
+    graphics.lineStyle(1, 0x4a6a35);
+    graphics.lineBetween(cx + 3, cy - 10, cx + 6, cy - 2);
+    graphics.lineBetween(cx - 8, cy - 5, cx - 5, cy + 2);
+    
+    graphics.generateTexture('skull_icon', size, size);
+    graphics.clear();
   }
   
   /**
