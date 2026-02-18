@@ -25,6 +25,7 @@ import { WAVE_CONFIG, getWaveParams } from '../config/waves.config.js';
 import { Zombie } from '../entities/Zombie.js';
 import { Player } from '../entities/Player.js';
 import { WaveManager } from '../managers/WaveManager.js';
+import { debug } from '../utils/debug.js';
 
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -71,34 +72,49 @@ export class GameScene extends Phaser.Scene {
    * Create - Set up the game
    */
   create() {
-    // Set up the background
-    this.createBackground();
+    debug.info('GameScene', 'Creating game scene...');
     
-    // Create the zombie group (container for all zombie sprites)
-    this.zombies = this.add.group({
-      // Group configuration
-      runChildUpdate: true,  // Automatically call update() on each zombie
-    });
-    
-    // Initialize the player
-    this.player = new Player(this);
-    
-    // Initialize wave manager
-    this.waveManager = new WaveManager(this);
-    
-    // Create UI elements
-    this.createUI();
-    
-    // Set up input handlers
-    this.setupInput();
-    
-    // Create crosshair (always on top)
-    this.createCrosshair();
-    
-    // Start the first wave after a delay
-    this.time.delayedCall(WAVE_CONFIG.INITIAL_DELAY_MS, () => {
-      this.waveManager.startNextWave();
-    });
+    try {
+      // Set up the background
+      this.createBackground();
+      
+      // Array to hold Zombie instances (not just sprites)
+      this.zombieInstances = [];
+      
+      // Create the zombie group (container for sprite management)
+      this.zombies = this.add.group();
+      
+      // Initialize the player
+      this.player = new Player(this);
+      debug.info('GameScene', 'Player created');
+      
+      // Initialize wave manager
+      this.waveManager = new WaveManager(this);
+      debug.info('GameScene', 'WaveManager created');
+      
+      // Create UI elements
+      this.createUI();
+      debug.info('GameScene', 'UI created');
+      
+      // Set up input handlers
+      this.setupInput();
+      debug.info('GameScene', 'Input setup complete');
+      
+      // Create crosshair (always on top)
+      this.createCrosshair();
+      debug.info('GameScene', 'Crosshair created');
+      
+      // Start the first wave after a delay
+      this.time.delayedCall(WAVE_CONFIG.INITIAL_DELAY_MS, () => {
+        debug.info('GameScene', 'Starting first wave...');
+        this.waveManager.startNextWave();
+      });
+      
+      debug.info('GameScene', 'Game scene created successfully');
+    } catch (error) {
+      debug.error('GameScene', 'Error in create():', error);
+      console.error(error.stack);
+    }
   }
   
   /**
@@ -316,15 +332,14 @@ export class GameScene extends Phaser.Scene {
     const weapon = this.player.getCurrentWeapon();
     let hitSomething = false;
     
-    // Get all zombies, sorted by depth (closest first - they're in front)
-    const sortedZombies = this.zombies.getChildren()
-      .sort((a, b) => b.depth - a.depth);
+    // Sort zombies by depth (closest/largest first - they're visually in front)
+    const sortedZombies = [...this.zombieInstances]
+      .filter(z => z && z.isAlive)
+      .sort((a, b) => b.currentDepth - a.currentDepth);
     
     // Check each zombie
     for (const zombie of sortedZombies) {
-      if (!zombie.active) continue;
-      
-      // Get zombie bounds (accounting for scale)
+      // Get zombie bounds from sprite (accounting for scale)
       const bounds = zombie.getBounds();
       
       // Check if click is within bounds
@@ -333,7 +348,7 @@ export class GameScene extends Phaser.Scene {
       
       if (weapon.spreadRadius) {
         // Shotgun: check if zombie center is within spread radius of click
-        const zombieCenter = { x: zombie.x, y: zombie.y };
+        const zombieCenter = { x: zombie.sprite.x, y: zombie.sprite.y };
         const distance = Phaser.Math.Distance.Between(x, y, zombieCenter.x, zombieCenter.y);
         isHit = distance <= weapon.spreadRadius;
       } else {
@@ -343,6 +358,7 @@ export class GameScene extends Phaser.Scene {
       
       if (isHit) {
         hitSomething = true;
+        debug.debug('GameScene', `Hit ${zombie.config.id}!`);
         zombie.takeDamage(weapon.damage);
         
         // For non-shotgun weapons, only hit one zombie (the front one)
@@ -363,16 +379,27 @@ export class GameScene extends Phaser.Scene {
    * @param {number} speedMultiplier - Wave speed multiplier
    */
   spawnZombie(config, laneIndex, speedMultiplier = 1) {
-    // Get the X position for this lane
-    const x = GAME_CONFIG.SPAWN_LANES[laneIndex];
-    
-    // Create the zombie
-    const zombie = new Zombie(this, x, config, speedMultiplier);
-    
-    // Add to the group
-    this.zombies.add(zombie.sprite);
-    
-    return zombie;
+    try {
+      // Get the X position for this lane
+      const x = GAME_CONFIG.SPAWN_LANES[laneIndex];
+      
+      debug.debug('GameScene', `Spawning ${config.id} at lane ${laneIndex} (x=${x})`);
+      
+      // Create the zombie
+      const zombie = new Zombie(this, x, config, speedMultiplier);
+      
+      // Add to our instance array for update calls
+      this.zombieInstances.push(zombie);
+      
+      // Add sprite to the group for Phaser management
+      this.zombies.add(zombie.sprite);
+      
+      return zombie;
+    } catch (error) {
+      debug.error('GameScene', 'Error spawning zombie:', error);
+      console.error(error.stack);
+      return null;
+    }
   }
   
   /**
@@ -383,6 +410,9 @@ export class GameScene extends Phaser.Scene {
   onZombieKilled(zombie) {
     // Add points
     this.addScore(zombie.config.points);
+    
+    // Remove from our tracking array
+    this.removeZombie(zombie);
     
     // Notify wave manager
     this.waveManager.onZombieKilled();
@@ -467,12 +497,10 @@ export class GameScene extends Phaser.Scene {
    * Game over!
    */
   gameOver() {
+    debug.info('GameScene', `Game Over! Score: ${this.score}, Wave: ${this.currentWave}`);
     this.isGameOver = true;
     
-    // Stop all zombies
-    this.zombies.getChildren().forEach(zombie => {
-      zombie.body?.setVelocity(0, 0);
-    });
+    // Zombies will stop updating because isGameOver is true
     
     // Show cursor again
     this.input.setDefaultCursor('default');
@@ -495,22 +523,46 @@ export class GameScene extends Phaser.Scene {
   update(time, delta) {
     if (this.isGameOver || this.isPaused) return;
     
-    // Update wave manager (handles spawning)
-    this.waveManager.update(time, delta);
-    
-    // Update all zombies
-    // (Movement is handled in Zombie class via the group's runChildUpdate)
-    
-    // Check for zombies that have reached the player
-    this.zombies.getChildren().forEach(sprite => {
-      if (sprite.active && sprite.getData('zombie')) {
-        const zombie = sprite.getData('zombie');
+    try {
+      // Update wave manager (handles spawning)
+      this.waveManager.update(time, delta);
+      
+      // Update all zombie instances and check for player contact
+      // Iterate backwards so we can safely remove items
+      for (let i = this.zombieInstances.length - 1; i >= 0; i--) {
+        const zombie = this.zombieInstances[i];
+        
+        // Skip dead/destroyed zombies
+        if (!zombie || !zombie.isAlive) {
+          this.zombieInstances.splice(i, 1);
+          continue;
+        }
+        
+        // Update zombie movement
+        zombie.update(time, delta);
+        
+        // Check if zombie reached player
         if (zombie.hasReachedPlayer()) {
           this.onZombieReachedPlayer(zombie);
           zombie.destroy();
+          this.zombieInstances.splice(i, 1);
         }
       }
-    });
+    } catch (error) {
+      debug.error('GameScene', 'Error in update():', error);
+      console.error(error.stack);
+    }
+  }
+  
+  /**
+   * Remove a zombie from tracking (called when zombie dies)
+   * @param {Zombie} zombie - The zombie to remove
+   */
+  removeZombie(zombie) {
+    const index = this.zombieInstances.indexOf(zombie);
+    if (index > -1) {
+      this.zombieInstances.splice(index, 1);
+    }
   }
 }
 

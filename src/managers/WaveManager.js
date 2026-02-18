@@ -15,6 +15,7 @@
 import { WAVE_CONFIG, getWaveParams } from '../config/waves.config.js';
 import { getZombieTypesForWave, selectWeightedZombieType } from '../config/zombies.config.js';
 import { GAME_CONFIG } from '../config/game.config.js';
+import { debug } from '../utils/debug.js';
 
 export class WaveManager {
   /**
@@ -89,26 +90,30 @@ export class WaveManager {
    * Start the next wave
    */
   startNextWave() {
-    this.currentWave++;
-    this.scene.currentWave = this.currentWave;
-    
-    // Calculate wave parameters
-    this.waveParams = getWaveParams(this.currentWave);
-    
-    // Set up spawning
-    this.zombiesToSpawn = this.waveParams.zombieCount;
-    this.activeZombies = 0;
-    this.waveInProgress = true;
-    this.timeSinceLastSpawn = 0;
-    
-    // Update UI
-    this.scene.updateUI();
-    
-    // Log for debugging
-    console.log(`Wave ${this.currentWave} starting:`, this.waveParams);
-    
-    // Show wave announcement
-    this.showWaveAnnouncement();
+    try {
+      this.currentWave++;
+      this.scene.currentWave = this.currentWave;
+      
+      // Calculate wave parameters
+      this.waveParams = getWaveParams(this.currentWave);
+      
+      // Set up spawning
+      this.zombiesToSpawn = this.waveParams.zombieCount;
+      this.activeZombies = 0;
+      this.waveInProgress = true;
+      this.timeSinceLastSpawn = 0;
+      
+      // Update UI
+      this.scene.updateUI();
+      
+      debug.info('WaveManager', `Wave ${this.currentWave} starting`, this.waveParams);
+      
+      // Show wave announcement
+      this.showWaveAnnouncement();
+    } catch (error) {
+      debug.error('WaveManager', 'Error starting wave:', error);
+      console.error(error.stack);
+    }
   }
   
   /**
@@ -170,38 +175,50 @@ export class WaveManager {
    * Spawn a zombie (or multiple for later waves)
    */
   spawnZombie() {
-    // Determine how many to spawn at once
-    let spawnCount = 1;
-    
-    if (this.waveParams.canTripleSpawn && Math.random() < WAVE_CONFIG.TRIPLE_SPAWN_CHANCE) {
-      spawnCount = 3;
-    } else if (this.waveParams.canDoubleSpawn && Math.random() < WAVE_CONFIG.DOUBLE_SPAWN_CHANCE) {
-      spawnCount = 2;
-    }
-    
-    // Don't spawn more than remaining
-    spawnCount = Math.min(spawnCount, this.zombiesToSpawn);
-    
-    // Get available zombie types for this wave
-    const availableTypes = getZombieTypesForWave(this.currentWave);
-    
-    // Spawn each zombie
-    for (let i = 0; i < spawnCount; i++) {
-      // Select zombie type based on spawn weights
-      const zombieType = selectWeightedZombieType(availableTypes);
+    try {
+      // Determine how many to spawn at once
+      let spawnCount = 1;
       
-      // Get a lane
-      const laneIndex = this.getRandomLane();
+      if (this.waveParams.canTripleSpawn && Math.random() < WAVE_CONFIG.TRIPLE_SPAWN_CHANCE) {
+        spawnCount = 3;
+      } else if (this.waveParams.canDoubleSpawn && Math.random() < WAVE_CONFIG.DOUBLE_SPAWN_CHANCE) {
+        spawnCount = 2;
+      }
       
-      // Spawn via the scene
-      this.scene.spawnZombie(
-        zombieType,
-        laneIndex,
-        this.waveParams.speedMultiplier
-      );
+      // Don't spawn more than remaining
+      spawnCount = Math.min(spawnCount, this.zombiesToSpawn);
       
-      this.zombiesToSpawn--;
-      this.activeZombies++;
+      // Get available zombie types for this wave
+      const availableTypes = getZombieTypesForWave(this.currentWave);
+      
+      if (availableTypes.length === 0) {
+        debug.error('WaveManager', 'No zombie types available for wave ' + this.currentWave);
+        return;
+      }
+      
+      // Spawn each zombie
+      for (let i = 0; i < spawnCount; i++) {
+        // Select zombie type based on spawn weights
+        const zombieType = selectWeightedZombieType(availableTypes);
+        
+        // Get a lane
+        const laneIndex = this.getRandomLane();
+        
+        // Spawn via the scene
+        const zombie = this.scene.spawnZombie(
+          zombieType,
+          laneIndex,
+          this.waveParams.speedMultiplier
+        );
+        
+        if (zombie) {
+          this.zombiesToSpawn--;
+          this.activeZombies++;
+        }
+      }
+    } catch (error) {
+      debug.error('WaveManager', 'Error spawning zombie:', error);
+      console.error(error.stack);
     }
   }
   

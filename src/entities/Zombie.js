@@ -18,6 +18,7 @@
 
 import Phaser from 'phaser';
 import { GAME_CONFIG } from '../config/game.config.js';
+import { debug } from '../utils/debug.js';
 
 export class Zombie {
   /**
@@ -54,11 +55,19 @@ export class Zombie {
     /** Whether this zombie is active/alive */
     this.isAlive = true;
     
-    // Create the visual sprite
-    this.sprite = this.createSprite();
-    
-    // Initial position and scale
-    this.updateVisuals();
+    try {
+      // Create the visual sprite
+      this.sprite = this.createSprite();
+      
+      // Initial position and scale
+      this.updateVisuals();
+      
+      debug.debug('Zombie', `Created ${config.id} at x=${x}, depth=${this.currentDepth}`);
+    } catch (error) {
+      debug.error('Zombie', `Error creating zombie ${config.id}:`, error);
+      console.error(error.stack);
+      throw error;
+    }
   }
   
   /**
