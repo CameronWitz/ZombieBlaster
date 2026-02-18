@@ -222,10 +222,14 @@ export class GameScene extends Phaser.Scene {
     // Health bar (top right)
     this.createHealthBar();
     
-    // Ammo display (bottom center)
-    this.ui.ammoText = this.add.text(WIDTH / 2, HEIGHT - 30, '', {
+    // Ammo display (bottom center) - icon with count beneath
+    this.ui.ammoIcon = this.add.image(WIDTH / 2, HEIGHT - 55, 'ammo_icon');
+    this.ui.ammoIcon.setScale(1.0);
+    this.ui.ammoIcon.setDepth(100);
+    
+    this.ui.ammoText = this.add.text(WIDTH / 2, HEIGHT - 20, '', {
       fontFamily: UI_FONT,
-      fontSize: '24px',
+      fontSize: '22px',
       color: UI_COLOR,
       stroke: '#000000',
       strokeThickness: 3,
@@ -298,13 +302,19 @@ export class GameScene extends Phaser.Scene {
     // Ammo - show bullet count and warning if low
     const weapon = this.player.getCurrentWeapon();
     let ammoColor = '#ffffff';
+    let iconTint = 0xffffff;
+    
     if (this.player.currentAmmo === 0) {
       ammoColor = '#ff4444';
+      iconTint = 0xff4444;
     } else if (this.player.currentAmmo <= 3) {
       ammoColor = '#ffff44';
+      iconTint = 0xffff44;
     }
+    
     this.ui.ammoText.setStyle({ color: ammoColor });
-    this.ui.ammoText.setText(`Ammo: ${this.player.currentAmmo}`);
+    this.ui.ammoText.setText(`${this.player.currentAmmo}`);
+    this.ui.ammoIcon.setTint(iconTint);
   }
   
   /**

@@ -11,7 +11,7 @@ export const GAME_CONFIG = {
   // ===================
   
   /** Show debug visualizations (spawn lines, hitboxes, etc.) */
-  DEBUG_MODE: true,
+  DEBUG_MODE: false,
   
   
   // ===================

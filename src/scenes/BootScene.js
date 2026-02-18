@@ -213,6 +213,11 @@ export class BootScene extends Phaser.Scene {
       this.createSkullIcon(graphics);
     }
     
+    // Create ammo/bullet icon
+    if (!this.textures.exists('ammo_icon')) {
+      this.createAmmoIcon(graphics);
+    }
+    
     // Clean up the graphics object
     graphics.destroy();
   }
@@ -416,6 +421,38 @@ export class BootScene extends Phaser.Scene {
       graphics.fillRect(x - crossW / 2, y - h - crossH, crossW, crossH);
       graphics.fillRect(x - crossH / 3, y - h - crossH * 0.7, crossH * 0.7, crossW);
     }
+  }
+  
+  /**
+   * Create an ammo/bullet icon for the ammo display
+   */
+  createAmmoIcon(graphics) {
+    const width = 24;
+    const height = 40;
+    
+    // Bullet casing (brass/gold)
+    graphics.fillStyle(0xd4a84b);
+    graphics.fillRoundedRect(4, 0, width - 8, height * 0.55, 3);
+    
+    // Bullet tip (copper/bronze)
+    graphics.fillStyle(0xb87333);
+    graphics.beginPath();
+    graphics.moveTo(4, height * 0.55);
+    graphics.lineTo(width - 4, height * 0.55);
+    graphics.lineTo(width / 2, height - 2);
+    graphics.closePath();
+    graphics.fill();
+    
+    // Highlight on casing
+    graphics.fillStyle(0xffd700, 0.4);
+    graphics.fillRect(6, 3, 4, height * 0.4);
+    
+    // Primer circle at top
+    graphics.fillStyle(0x888888);
+    graphics.fillCircle(width / 2, 5, 4);
+    
+    graphics.generateTexture('ammo_icon', width, height);
+    graphics.clear();
   }
   
   /**
