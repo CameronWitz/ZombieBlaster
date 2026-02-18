@@ -127,7 +127,12 @@ export class Player {
     this.isReloading = true;
     
     // Play reload sound
-    // this.scene.sound.play(weapon.reloadSound);
+    if (this.scene.audio) {
+      this.scene.audio.playReload();
+    }
+    
+    // Update UI to show "RELOADING..."
+    this.scene.updateUI();
     
     // Wait for reload time, then refill ammo
     this.scene.time.delayedCall(weapon.reloadTimeMs, () => {

@@ -175,13 +175,9 @@ export class BootScene extends Phaser.Scene {
       graphics.clear();
     }
     
-    // Check if background loaded, if not create gradient
+    // Check if background loaded, if not create spooky graveyard
     if (!this.textures.exists('background')) {
-      // Create a simple gradient background
-      graphics.fillGradientStyle(0x2d1b4e, 0x2d1b4e, 0x1a1a2e, 0x1a1a2e);
-      graphics.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-      graphics.generateTexture('background', GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-      graphics.clear();
+      this.createGraveyardBackground(graphics);
     }
     
     // Create fallback zombie textures (colored rectangles)
@@ -214,6 +210,226 @@ export class BootScene extends Phaser.Scene {
     
     // Clean up the graphics object
     graphics.destroy();
+  }
+  
+  /**
+   * Create a spooky graveyard background
+   * Procedurally generated: night sky, moon, hills, tombstones, fog
+   */
+  createGraveyardBackground(graphics) {
+    const width = GAME_CONFIG.WIDTH;
+    const height = GAME_CONFIG.HEIGHT;
+    
+    // === NIGHT SKY GRADIENT ===
+    // Dark blue at top, purple-ish at horizon
+    const skyColors = [
+      { y: 0, color: 0x0a0a1a },      // Very dark blue-black
+      { y: 0.4, color: 0x1a1a3a },    // Dark blue
+      { y: 0.7, color: 0x2d1f4e },    // Purple-blue
+      { y: 1.0, color: 0x1a1a2e },    // Dark purple
+    ];
+    
+    // Draw sky gradient (manual since fillGradientStyle is limited)
+    for (let y = 0; y < height; y++) {
+      const t = y / height;
+      let color;
+      
+      // Find which gradient segment we're in
+      for (let i = 0; i < skyColors.length - 1; i++) {
+        if (t >= skyColors[i].y && t <= skyColors[i + 1].y) {
+          const segmentT = (t - skyColors[i].y) / (skyColors[i + 1].y - skyColors[i].y);
+          color = this.lerpColor(skyColors[i].color, skyColors[i + 1].color, segmentT);
+          break;
+        }
+      }
+      
+      graphics.fillStyle(color || 0x1a1a2e);
+      graphics.fillRect(0, y, width, 1);
+    }
+    
+    // === STARS ===
+    graphics.fillStyle(0xffffff);
+    for (let i = 0; i < 100; i++) {
+      const x = Math.random() * width;
+      const y = Math.random() * height * 0.5; // Only in upper half
+      const size = Math.random() * 2 + 0.5;
+      const alpha = Math.random() * 0.5 + 0.3;
+      graphics.fillStyle(0xffffff, alpha);
+      graphics.fillCircle(x, y, size);
+    }
+    
+    // === MOON ===
+    const moonX = width * 0.8;
+    const moonY = height * 0.15;
+    const moonRadius = 40;
+    
+    // Moon glow (outer)
+    for (let r = moonRadius + 40; r > moonRadius; r -= 5) {
+      const alpha = 0.02 * (1 - (r - moonRadius) / 40);
+      graphics.fillStyle(0xffffcc, alpha);
+      graphics.fillCircle(moonX, moonY, r);
+    }
+    
+    // Moon body
+    graphics.fillStyle(0xf5f5dc);
+    graphics.fillCircle(moonX, moonY, moonRadius);
+    
+    // Moon craters (subtle)
+    graphics.fillStyle(0xe0e0c0, 0.3);
+    graphics.fillCircle(moonX - 10, moonY - 5, 8);
+    graphics.fillCircle(moonX + 15, moonY + 10, 6);
+    graphics.fillCircle(moonX - 5, moonY + 15, 5);
+    
+    // === DISTANT HILLS (silhouette) ===
+    graphics.fillStyle(0x15152a);
+    graphics.beginPath();
+    graphics.moveTo(0, height * 0.55);
+    
+    // Wavy hill line
+    for (let x = 0; x <= width; x += 20) {
+      const hillY = height * 0.55 + Math.sin(x * 0.008) * 30 + Math.sin(x * 0.015) * 15;
+      graphics.lineTo(x, hillY);
+    }
+    graphics.lineTo(width, height);
+    graphics.lineTo(0, height);
+    graphics.closePath();
+    graphics.fill();
+    
+    // === CLOSER HILL WITH DEAD TREES ===
+    graphics.fillStyle(0x0d0d1a);
+    graphics.beginPath();
+    graphics.moveTo(0, height * 0.65);
+    
+    for (let x = 0; x <= width; x += 15) {
+      const hillY = height * 0.65 + Math.sin(x * 0.01 + 2) * 20 + Math.sin(x * 0.02) * 10;
+      graphics.lineTo(x, hillY);
+    }
+    graphics.lineTo(width, height);
+    graphics.lineTo(0, height);
+    graphics.closePath();
+    graphics.fill();
+    
+    // Dead trees silhouettes
+    this.drawDeadTree(graphics, width * 0.1, height * 0.62, 0.8);
+    this.drawDeadTree(graphics, width * 0.85, height * 0.63, 0.7);
+    this.drawDeadTree(graphics, width * 0.45, height * 0.67, 0.5);
+    
+    // === FOREGROUND GROUND ===
+    graphics.fillStyle(0x0a0a12);
+    graphics.fillRect(0, height * 0.75, width, height * 0.25);
+    
+    // === TOMBSTONES ===
+    const tombstonePositions = [
+      { x: width * 0.15, y: height * 0.72, scale: 0.6 },
+      { x: width * 0.3, y: height * 0.70, scale: 0.7 },
+      { x: width * 0.5, y: height * 0.68, scale: 0.8 },
+      { x: width * 0.7, y: height * 0.71, scale: 0.65 },
+      { x: width * 0.9, y: height * 0.69, scale: 0.75 },
+      // Foreground tombstones (larger, darker)
+      { x: width * 0.08, y: height * 0.85, scale: 1.2, dark: true },
+      { x: width * 0.95, y: height * 0.88, scale: 1.1, dark: true },
+    ];
+    
+    for (const ts of tombstonePositions) {
+      this.drawTombstone(graphics, ts.x, ts.y, ts.scale, ts.dark);
+    }
+    
+    // === FOG LAYERS ===
+    // Low fog near the ground
+    for (let i = 0; i < 5; i++) {
+      const fogY = height * 0.8 + i * 15;
+      const alpha = 0.05 - i * 0.008;
+      graphics.fillStyle(0x445566, alpha);
+      
+      graphics.beginPath();
+      graphics.moveTo(0, fogY);
+      for (let x = 0; x <= width; x += 30) {
+        const waveY = fogY + Math.sin(x * 0.02 + i) * 10;
+        graphics.lineTo(x, waveY);
+      }
+      graphics.lineTo(width, height);
+      graphics.lineTo(0, height);
+      graphics.closePath();
+      graphics.fill();
+    }
+    
+    // === GENERATE TEXTURE ===
+    graphics.generateTexture('background', width, height);
+    graphics.clear();
+  }
+  
+  /**
+   * Draw a dead tree silhouette
+   */
+  drawDeadTree(graphics, x, y, scale) {
+    graphics.fillStyle(0x050508);
+    
+    // Trunk
+    const trunkWidth = 8 * scale;
+    const trunkHeight = 80 * scale;
+    graphics.fillRect(x - trunkWidth / 2, y - trunkHeight, trunkWidth, trunkHeight);
+    
+    // Branches (simple lines made of thin rects)
+    const branches = [
+      { angle: -0.5, length: 40, yOffset: 20 },
+      { angle: 0.4, length: 35, yOffset: 30 },
+      { angle: -0.3, length: 30, yOffset: 50 },
+      { angle: 0.6, length: 25, yOffset: 45 },
+    ];
+    
+    for (const branch of branches) {
+      const startY = y - trunkHeight + branch.yOffset * scale;
+      const endX = x + Math.cos(branch.angle) * branch.length * scale;
+      const endY = startY - Math.sin(Math.abs(branch.angle)) * branch.length * scale * 0.5;
+      
+      graphics.lineStyle(3 * scale, 0x050508);
+      graphics.lineBetween(x, startY, endX, endY);
+    }
+  }
+  
+  /**
+   * Draw a tombstone silhouette
+   */
+  drawTombstone(graphics, x, y, scale, isDark = false) {
+    const color = isDark ? 0x030305 : 0x1a1a25;
+    graphics.fillStyle(color);
+    
+    const w = 30 * scale;
+    const h = 45 * scale;
+    
+    // Main body
+    graphics.fillRect(x - w / 2, y - h, w, h);
+    
+    // Rounded top
+    graphics.fillCircle(x, y - h, w / 2);
+    
+    // Cross on some tombstones
+    if (Math.random() > 0.5) {
+      graphics.fillStyle(isDark ? 0x020203 : 0x151520);
+      const crossW = 4 * scale;
+      const crossH = 15 * scale;
+      graphics.fillRect(x - crossW / 2, y - h - crossH, crossW, crossH);
+      graphics.fillRect(x - crossH / 3, y - h - crossH * 0.7, crossH * 0.7, crossW);
+    }
+  }
+  
+  /**
+   * Linearly interpolate between two colors
+   */
+  lerpColor(color1, color2, t) {
+    const r1 = (color1 >> 16) & 0xff;
+    const g1 = (color1 >> 8) & 0xff;
+    const b1 = color1 & 0xff;
+    
+    const r2 = (color2 >> 16) & 0xff;
+    const g2 = (color2 >> 8) & 0xff;
+    const b2 = color2 & 0xff;
+    
+    const r = Math.round(r1 + (r2 - r1) * t);
+    const g = Math.round(g1 + (g2 - g1) * t);
+    const b = Math.round(b1 + (b2 - b1) * t);
+    
+    return (r << 16) | (g << 8) | b;
   }
 }
 

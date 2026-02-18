@@ -26,6 +26,7 @@ import { Zombie } from '../entities/Zombie.js';
 import { Player } from '../entities/Player.js';
 import { WaveManager } from '../managers/WaveManager.js';
 import { debug } from '../utils/debug.js';
+import { AudioGenerator } from '../utils/AudioGenerator.js';
 
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -62,6 +63,12 @@ export class GameScene extends Phaser.Scene {
     
     // Crosshair
     this.crosshair = null;
+    
+    // Muzzle flash effect
+    this.muzzleFlash = null;
+    
+    // Audio generator for sound effects
+    this.audio = null;
     
     // Input state
     this.canShoot = true;
@@ -103,6 +110,14 @@ export class GameScene extends Phaser.Scene {
       // Create crosshair (always on top)
       this.createCrosshair();
       debug.info('GameScene', 'Crosshair created');
+      
+      // Create muzzle flash effect
+      this.createMuzzleFlash();
+      debug.info('GameScene', 'Muzzle flash created');
+      
+      // Initialize audio generator
+      this.audio = new AudioGenerator(this);
+      debug.info('GameScene', 'Audio generator initialized');
       
       // Start the first wave after a delay
       this.time.delayedCall(WAVE_CONFIG.INITIAL_DELAY_MS, () => {
@@ -263,6 +278,50 @@ export class GameScene extends Phaser.Scene {
   }
   
   /**
+   * Create the muzzle flash effect (hidden by default)
+   */
+  createMuzzleFlash() {
+    // Create a container for the flash effect
+    this.muzzleFlash = this.add.container(0, 0);
+    this.muzzleFlash.setDepth(999);
+    this.muzzleFlash.setAlpha(0);
+    
+    // Main flash (bright yellow-white center)
+    const flash = this.add.ellipse(0, 0, 40, 20, 0xffff88);
+    flash.setAlpha(0.9);
+    
+    // Outer glow
+    const glow = this.add.ellipse(0, 0, 60, 30, 0xff8800);
+    glow.setAlpha(0.5);
+    
+    // Add to container (glow behind flash)
+    this.muzzleFlash.add([glow, flash]);
+    
+    // Randomly rotate for variety
+    this.muzzleFlash.setRotation(Math.random() * Math.PI);
+  }
+  
+  /**
+   * Show the muzzle flash effect at the crosshair position
+   */
+  showMuzzleFlash(x, y) {
+    // Position slightly behind crosshair (toward bottom of screen - "gun" position)
+    this.muzzleFlash.setPosition(x, y + 20);
+    this.muzzleFlash.setRotation(Math.random() * Math.PI * 2);
+    this.muzzleFlash.setScale(0.8 + Math.random() * 0.4);
+    this.muzzleFlash.setAlpha(1);
+    
+    // Quick fade out
+    this.tweens.add({
+      targets: this.muzzleFlash,
+      alpha: 0,
+      scale: 1.5,
+      duration: 80,
+      ease: 'Power2',
+    });
+  }
+  
+  /**
    * Set up input handlers
    */
   setupInput() {
@@ -300,15 +359,29 @@ export class GameScene extends Phaser.Scene {
     
     // Check if weapon can fire (fire rate, ammo, reloading)
     if (!this.player.canShoot()) {
-      // Click sound for empty/reloading?
+      // Play empty click if out of ammo and not reloading
+      if (this.player.currentAmmo <= 0 && !this.player.isReloading) {
+        this.audio?.playEmptyClick();
+      }
       return;
     }
     
     // Fire the weapon
     this.player.shoot();
     
+    // Play gunshot sound
+    this.audio?.playGunshot();
+    
+    // Show muzzle flash
+    this.showMuzzleFlash(pointer.x, pointer.y);
+    
     // Check for zombie hits at the click position
-    this.checkHit(pointer.x, pointer.y);
+    const hitSomething = this.checkHit(pointer.x, pointer.y);
+    
+    // Play hit sound if we hit something
+    if (hitSomething) {
+      this.audio?.playZombieHit();
+    }
     
     // Update ammo display
     this.updateUI();
@@ -320,6 +393,9 @@ export class GameScene extends Phaser.Scene {
       duration: 50,
       yoyo: true,
     });
+    
+    // Screen shake on shot (subtle)
+    this.cameras.main.shake(30, 0.002);
   }
   
   /**
