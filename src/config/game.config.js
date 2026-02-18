@@ -61,16 +61,18 @@ export const GAME_CONFIG = {
   NEAR_DEPTH: 1.0,
   
   /** Minimum sprite scale at far depth */
-  MIN_SCALE: 0.3,
+  MIN_SCALE: 0.25,
   
   /** Maximum sprite scale at near depth */
-  MAX_SCALE: 1.0,
+  MAX_SCALE: 1.1,
   
   /** Y position at far depth (higher on screen = further away) */
-  FAR_Y_POSITION: 250,
+  // Should align with horizon in background (~height * 0.58)
+  FAR_Y_POSITION: 420,
   
   /** Y position at near depth (lower on screen = closer) */
-  NEAR_Y_POSITION: 600,
+  // Foreground position, zombies "reach" the player here
+  NEAR_Y_POSITION: 650,
   
   
   // ===================
