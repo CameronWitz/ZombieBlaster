@@ -129,37 +129,79 @@ export class Zombie {
   }
   
   /**
-   * Play the spawn animation - target flips up from horizontal
+   * Play the spawn animation - target flips up from horizontal like a carnival target
+   * Simulates 3D rotation by combining scaleY with vertical movement
    */
   playSpawnAnimation() {
-    // Start with zombie "flat" (scaleY = 0, like it's lying down)
-    this.sprite.setScale(this.sprite.scaleX, 0);
+    const baseScale = this.sprite.scaleX;
+    const baseY = this.sprite.y;
+    const spriteHeight = this.config.hitboxHeight * baseScale;
     
-    // Also flatten health bar if exists
+    // Start with zombie "flat" (lying on ground, facing up at sky)
+    this.sprite.setScale(baseScale, 0.05); // Nearly flat
+    this.sprite.setY(baseY + spriteHeight * 0.3); // Offset down since it's "lying flat"
+    this.sprite.setAlpha(0.7);
+    
+    // Flatten post too
+    if (this.post) {
+      this.post.setScale(baseScale, 0.05);
+    }
+    
+    // Hide health bar during spawn
     if (this.healthBar) {
       this.healthBar.setAlpha(0);
       this.healthBarBg.setAlpha(0);
     }
     
-    // Flip up animation
+    // Phase 1: Quick flip up with arc motion (like spring-loaded target)
     this.scene.tweens.add({
       targets: this.sprite,
-      scaleY: this.sprite.scaleX, // Match scaleX for uniform scale
-      duration: 300,
-      ease: 'Back.easeOut', // Slight overshoot for snappy feel
+      scaleY: baseScale * 1.1, // Slight overshoot
+      y: baseY - spriteHeight * 0.1, // Arc up slightly
+      alpha: 1,
+      duration: 180,
+      ease: 'Power2.easeOut',
       onComplete: () => {
-        this.isSpawning = false;
-        
-        // Fade in health bar
-        if (this.healthBar) {
-          this.scene.tweens.add({
-            targets: [this.healthBar, this.healthBarBg],
-            alpha: 1,
-            duration: 150,
-          });
-        }
+        // Phase 2: Settle back with bounce
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: baseScale,
+          y: baseY,
+          duration: 120,
+          ease: 'Bounce.easeOut',
+          onComplete: () => {
+            this.isSpawning = false;
+            
+            // Fade in health bar
+            if (this.healthBar) {
+              this.scene.tweens.add({
+                targets: [this.healthBar, this.healthBarBg],
+                alpha: 1,
+                duration: 100,
+              });
+            }
+          },
+        });
       },
     });
+    
+    // Animate post separately (flips up with zombie)
+    if (this.post) {
+      this.scene.tweens.add({
+        targets: this.post,
+        scaleY: baseScale * 1.1,
+        duration: 180,
+        ease: 'Power2.easeOut',
+        onComplete: () => {
+          this.scene.tweens.add({
+            targets: this.post,
+            scaleY: baseScale,
+            duration: 120,
+            ease: 'Bounce.easeOut',
+          });
+        },
+      });
+    }
   }
   
   /**
@@ -354,26 +396,53 @@ export class Zombie {
   }
   
   /**
-   * Play the death animation (flip back like a carnival target)
+   * Play the death animation (flip back like a carnival target getting knocked down)
    */
   playDeathAnimation() {
-    // Build array of targets for the tween
-    const targets = [this.sprite];
-    if (this.healthBar) targets.push(this.healthBar);
-    if (this.healthBarBg) targets.push(this.healthBarBg);
-    if (this.post) targets.push(this.post);
+    const baseScale = this.sprite.scaleX;
+    const baseY = this.sprite.y;
+    const spriteHeight = this.config.hitboxHeight * baseScale;
     
-    // Tween: flip back down (like a target falling backward)
+    // Hide health bar immediately
+    if (this.healthBar) {
+      this.healthBar.setAlpha(0);
+      this.healthBarBg.setAlpha(0);
+    }
+    
+    // Phase 1: Quick hit reaction - target rocks backward slightly
     this.scene.tweens.add({
-      targets: targets,
-      scaleY: 0,          // Flatten vertically (flip effect)
-      alpha: 0.5,         // Fade slightly
-      duration: 250,
-      ease: 'Back.easeIn', // Slight acceleration for satisfying flip
+      targets: this.sprite,
+      scaleY: baseScale * 1.15, // Stretch slightly (impact)
+      scaleX: baseScale * 0.9,  // Compress width
+      y: baseY - 5,             // Pop up slightly from impact
+      duration: 60,
+      ease: 'Power1.easeOut',
       onComplete: () => {
-        this.destroy();
+        // Phase 2: Fall backward with arc
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: 0.05,                    // Flatten (flip backward)
+          scaleX: baseScale * 0.95,        // Slight compression
+          y: baseY + spriteHeight * 0.4,   // Drop down as it flattens
+          alpha: 0.6,
+          duration: 200,
+          ease: 'Power2.easeIn', // Accelerate like falling
+          onComplete: () => {
+            this.destroy();
+          },
+        });
       },
     });
+    
+    // Animate post falling with the target
+    if (this.post) {
+      this.scene.tweens.add({
+        targets: this.post,
+        scaleY: 0.05,
+        duration: 260,
+        ease: 'Power2.easeIn',
+      });
+    }
   }
   
   /**
