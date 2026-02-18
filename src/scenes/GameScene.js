@@ -222,20 +222,31 @@ export class GameScene extends Phaser.Scene {
     // Health bar (top right)
     this.createHealthBar();
     
-    // Ammo display (bottom center) - icon with count beneath
-    this.ui.ammoIcon = this.add.image(WIDTH / 2, HEIGHT - 55, 'ammo_icon');
-    this.ui.ammoIcon.setScale(1.0);
+    // Ammo display (bottom center) - icon with count to the right, label below
+    this.ui.ammoIcon = this.add.image(WIDTH / 2 - 25, HEIGHT - 45, 'ammo_icon');
+    this.ui.ammoIcon.setScale(0.8);
     this.ui.ammoIcon.setDepth(100);
     
-    this.ui.ammoText = this.add.text(WIDTH / 2, HEIGHT - 20, '', {
+    this.ui.ammoText = this.add.text(WIDTH / 2 + 5, HEIGHT - 45, '', {
       fontFamily: UI_FONT,
-      fontSize: '22px',
+      fontSize: '28px',
       color: UI_COLOR,
       stroke: '#000000',
       strokeThickness: 3,
     });
-    this.ui.ammoText.setOrigin(0.5, 1);
+    this.ui.ammoText.setOrigin(0, 0.5);
     this.ui.ammoText.setDepth(100);
+    
+    // "AMMO" label below
+    this.ui.ammoLabel = this.add.text(WIDTH / 2, HEIGHT - 15, 'AMMO', {
+      fontFamily: UI_FONT,
+      fontSize: '14px',
+      color: '#888888',
+      stroke: '#000000',
+      strokeThickness: 2,
+    });
+    this.ui.ammoLabel.setOrigin(0.5, 1);
+    this.ui.ammoLabel.setDepth(100);
     
     // Initial UI update
     this.updateUI();
