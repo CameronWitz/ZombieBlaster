@@ -286,13 +286,13 @@ export class GameScene extends Phaser.Scene {
     const healthPercent = this.player.health / GAME_CONFIG.STARTING_HEALTH;
     this.ui.healthBar.setScale(healthPercent, 1);
     
-    // Change health bar color based on health
+    // Health bar stays red, but gets darker/more urgent when low
     if (healthPercent > 0.6) {
-      this.ui.healthBar.setFillStyle(0x00ff00); // Green
+      this.ui.healthBar.setFillStyle(0xff4444); // Bright red
     } else if (healthPercent > 0.3) {
-      this.ui.healthBar.setFillStyle(0xffff00); // Yellow
+      this.ui.healthBar.setFillStyle(0xdd2222); // Medium red
     } else {
-      this.ui.healthBar.setFillStyle(0xff0000); // Red
+      this.ui.healthBar.setFillStyle(0xaa0000); // Dark red (critical)
     }
     
     // Ammo - show bullet count and warning if low

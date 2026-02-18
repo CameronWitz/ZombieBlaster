@@ -102,7 +102,7 @@ export const GAME_CONFIG = {
   UI_COLOR: '#ffffff',
   
   /** Health bar color */
-  HEALTH_BAR_COLOR: 0x00ff00,
+  HEALTH_BAR_COLOR: 0xff4444,
   
   /** Health bar background color */
   HEALTH_BAR_BG_COLOR: 0x333333,
