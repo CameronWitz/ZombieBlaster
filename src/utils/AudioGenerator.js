@@ -148,7 +148,7 @@ export class AudioGenerator {
   }
   
   /**
-   * Play a zombie hit sound
+   * Play a zombie hit sound (groan + thud)
    */
   playZombieHit() {
     if (!this.initialized || !this.audioContext) return;
@@ -172,6 +172,94 @@ export class AudioGenerator {
     
     osc.start(now);
     osc.stop(now + 0.15);
+    
+    // Add a short groan
+    this.playZombieGroan(0.15, 0.3);
+  }
+  
+  /**
+   * Play a zombie groan sound
+   * @param {number} duration - Duration in seconds
+   * @param {number} volume - Volume 0-1
+   */
+  playZombieGroan(duration = 0.3, volume = 0.2) {
+    if (!this.initialized || !this.audioContext) return;
+    this.resume();
+    
+    const ctx = this.audioContext;
+    const now = ctx.currentTime;
+    
+    // Low growling oscillator
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(80 + Math.random() * 30, now);
+    osc1.frequency.linearRampToValueAtTime(60 + Math.random() * 20, now + duration);
+    
+    // Second oscillator for thickness
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(90 + Math.random() * 20, now);
+    osc2.frequency.linearRampToValueAtTime(70 + Math.random() * 15, now + duration);
+    
+    // Noise for breathiness
+    const noiseBuffer = this.createNoiseBuffer(duration);
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    
+    // Filter the noise to sound more vocal
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.value = 800;
+    noiseFilter.Q.value = 2;
+    
+    // Mix gains
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(volume * 0.5, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+    
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.3, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+    
+    // Low pass everything for muffled zombie sound
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = 1200;
+    
+    // Connect oscillators
+    osc1.connect(oscGain);
+    osc2.connect(oscGain);
+    oscGain.connect(masterFilter);
+    
+    // Connect noise
+    noise.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(masterFilter);
+    
+    masterFilter.connect(ctx.destination);
+    
+    // Play
+    osc1.start(now);
+    osc1.stop(now + duration);
+    osc2.start(now);
+    osc2.stop(now + duration);
+    noise.start(now);
+    noise.stop(now + duration);
+  }
+  
+  /**
+   * Play an ambient zombie moan (longer, quieter)
+   */
+  playZombieMoan() {
+    if (!this.initialized || !this.audioContext) return;
+    
+    // Random chance to skip (don't moan every time)
+    if (Math.random() > 0.4) return;
+    
+    // Play a longer, quieter groan
+    const duration = 0.4 + Math.random() * 0.3;
+    const volume = 0.08 + Math.random() * 0.07;
+    this.playZombieGroan(duration, volume);
   }
   
   /**
