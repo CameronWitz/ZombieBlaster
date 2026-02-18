@@ -161,14 +161,13 @@ Shooting gallery / arcade aesthetic. Think:
 ## 7. Technical
 
 ### 7.1 Engine / Framework
-*TBD - See discussion below*
+**Phaser 3** with Vite for bundling/dev server.
 
-**Candidates:**
-- **Phaser 3** - Popular, mature, great for 2D, big community
-- **PixiJS** - Fast 2D renderer, more low-level control
-- **Three.js** - Could place 2D sprites in 3D space for real depth
-- **Kaboom.js** - Simple, fast prototyping
-- **Vanilla Canvas** - Maximum control, no dependencies
+Why Phaser:
+- Batteries included (input, audio, scenes, tweens)
+- Huge community and documentation
+- Perfect for 2D with simulated depth
+- Fast prototyping, scales well for polish
 
 ### 7.2 Target Performance
 - Resolution: 1920x1080 (scale down responsively)
@@ -205,45 +204,6 @@ Shooting gallery / arcade aesthetic. Think:
 - [ ] Art style: Spooky-cute or grungy-horror?
 - [ ] Scoring: Just points, or leaderboards?
 - [ ] Framework choice (see below)
-
----
-
-## 11. Framework Discussion
-
-### Requirements:
-- 2D rendering with depth/scaling (sprites get bigger as they approach)
-- Good click/hit detection
-- Sprite animation support
-- Audio support
-- Fast load times (no heavy engine)
-- Easy to deploy to web
-
-### Options:
-
-**Phaser 3**
-- ✅ Batteries included (physics, audio, input, scenes)
-- ✅ Huge community, tons of examples
-- ✅ Built-in scaling/camera systems
-- ⚠️ Slightly heavier than pure PixiJS
-- Good for: Getting a full game running fast
-
-**PixiJS**
-- ✅ Extremely fast 2D rendering
-- ✅ Lightweight, flexible
-- ⚠️ No built-in game systems (DIY physics, scenes, etc.)
-- Good for: Performance-critical, custom architecture
-
-**Three.js (2D sprites in 3D space)**
-- ✅ True depth positioning (Z-axis)
-- ✅ Could enable cool effects (camera shake, depth of field)
-- ⚠️ Overkill? More complex setup
-- Good for: If we want real 3D depth effects later
-
-**Kaboom.js**
-- ✅ Very simple API, fast to prototype
-- ✅ Fun, lightweight
-- ⚠️ Less mature, smaller community
-- Good for: Quick jams, simple games
 
 ---
 

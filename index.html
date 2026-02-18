@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZombieBlaster</title>
+  <style>
+    /* Remove default margins and center the game canvas */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      background-color: #1a1a2e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    
+    /* The game canvas will be inserted here by Phaser */
+    #game-container {
+      /* Optional: Add a border or shadow around the game */
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <!-- Phaser will create a canvas inside this container -->
+  <div id="game-container"></div>
+  
+  <!-- Main entry point - ES module -->
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
