@@ -25,6 +25,7 @@ import { WAVE_CONFIG, getWaveParams } from '../config/waves.config.js';
 import { Zombie } from '../entities/Zombie.js';
 import { Player } from '../entities/Player.js';
 import { AmmoPickup } from '../entities/AmmoPickup.js';
+import { BonusTarget } from '../entities/BonusTarget.js';
 import { WaveManager } from '../managers/WaveManager.js';
 import { debug } from '../utils/debug.js';
 import { AudioGenerator } from '../utils/AudioGenerator.js';
@@ -79,6 +80,10 @@ export class GameScene extends Phaser.Scene {
     // Ammo pickups
     this.ammoPickups = [];
     this.lastAmmoSpawnTime = 0;
+    
+    // Bonus targets
+    this.bonusTargets = [];
+    this.lastBonusSpawnTime = 0;
     
     // Score display (for tweening)
     this.displayedScore = 0;
@@ -556,6 +561,9 @@ export class GameScene extends Phaser.Scene {
     // First check for ammo pickup hits (priority)
     const hitAmmo = this.checkAmmoHit(pointer.x, pointer.y);
     
+    // Check for bonus target hits
+    const hitBonus = this.checkBonusHit(pointer.x, pointer.y);
+    
     // Then check for zombie hits
     const hitZombie = this.checkHit(pointer.x, pointer.y);
     
@@ -605,6 +613,37 @@ export class GameScene extends Phaser.Scene {
         
         // Update UI
         this.updateUI();
+        
+        return true;
+      }
+    }
+    return false;
+  }
+  
+  /**
+   * Check if shot hit any bonus targets
+   * 
+   * @param {number} x - Click X position
+   * @param {number} y - Click Y position
+   * @returns {boolean} Whether a bonus target was hit
+   */
+  checkBonusHit(x, y) {
+    for (let i = this.bonusTargets.length - 1; i >= 0; i--) {
+      const target = this.bonusTargets[i];
+      
+      if (target.isActive && target.containsPoint(x, y)) {
+        // Get position for floater
+        const floaterX = target.container.x;
+        const floaterY = target.container.y;
+        
+        // Hit the target and get points
+        const points = target.hit();
+        
+        // Add score with floater
+        this.addScore(points, floaterX, floaterY);
+        
+        // Remove from array
+        this.bonusTargets.splice(i, 1);
         
         return true;
       }
@@ -711,16 +750,18 @@ export class GameScene extends Phaser.Scene {
    * @param {Zombie} zombie - The killed zombie
    */
   onZombieKilled(zombie) {
-    // Add points
-    this.addScore(zombie.config.points);
+    // Get position for floater before zombie is destroyed
+    const floaterX = zombie.container ? zombie.container.x : zombie.x;
+    const floaterY = zombie.container ? zombie.container.y - 50 : GAME_CONFIG.HEIGHT / 2;
+    
+    // Add points with floater
+    this.addScore(zombie.config.points, floaterX, floaterY);
     
     // Remove from our tracking array
     this.removeZombie(zombie);
     
     // Notify wave manager
     this.waveManager.onZombieKilled();
-    
-    // TODO: Spawn pickup/power-up sometimes
   }
   
   /**
@@ -751,12 +792,19 @@ export class GameScene extends Phaser.Scene {
    * Add points to the score with arcade flair
    * 
    * @param {number} points - Points to add
+   * @param {number} x - X position for floater (optional)
+   * @param {number} y - Y position for floater (optional)
    */
-  addScore(points) {
+  addScore(points, x = null, y = null) {
     this.score += points;
     
     // Play arcade kill sound
     this.audio?.playArcadeKill();
+    
+    // Show point floater if position provided
+    if (x !== null && y !== null) {
+      this.showPointFloater(points, x, y);
+    }
     
     // Tween the displayed score up
     this.tweens.add({
@@ -783,6 +831,67 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(150, () => {
       this.ui.scoreText.setStyle({ color: GAME_CONFIG.UI_COLOR });
     });
+  }
+  
+  /**
+   * Show a floating point indicator
+   * 
+   * @param {number} points - Points to display
+   * @param {number} x - X position
+   * @param {number} y - Y position
+   */
+  showPointFloater(points, x, y) {
+    // Scale based on point value (bigger points = bigger text)
+    const baseSize = 24;
+    const scale = Math.min(1 + (points / 100) * 0.5, 2.5); // Max 2.5x size
+    const fontSize = Math.floor(baseSize * scale);
+    
+    // Color based on point value
+    let color = '#ffffff';
+    if (points >= 100) {
+      color = '#ffff00'; // Gold for big points
+    } else if (points >= 50) {
+      color = '#88ff88'; // Green for medium
+    }
+    
+    // Create the text
+    const floater = this.add.text(x, y, `+${points}`, {
+      fontFamily: GAME_CONFIG.UI_FONT,
+      fontSize: `${fontSize}px`,
+      color: color,
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    floater.setOrigin(0.5);
+    floater.setDepth(500);
+    
+    // Animate: float up and fade out
+    this.tweens.add({
+      targets: floater,
+      y: y - 60 - (scale * 20),
+      alpha: 0,
+      scale: scale * 1.2,
+      duration: 800,
+      ease: 'Power2.easeOut',
+      onComplete: () => {
+        floater.destroy();
+      },
+    });
+  }
+  
+  /**
+   * Spawn a bonus target (zombie bird)
+   */
+  spawnBonusTarget() {
+    const points = 75 + Math.floor(Math.random() * 75); // 75-150 points
+    
+    const target = new BonusTarget(this, {
+      points: points,
+      y: 80 + Math.random() * 100, // Upper area of screen
+    });
+    
+    this.bonusTargets.push(target);
+    debug.debug('GameScene', `Spawned bonus target worth ${points} points`);
   }
   
   /**
@@ -894,6 +1003,24 @@ export class GameScene extends Phaser.Scene {
       if (time - this.lastAmmoSpawnTime > 4000 + Math.random() * 4000) {
         this.spawnAmmoPickup();
         this.lastAmmoSpawnTime = time;
+      }
+      
+      // Update bonus targets
+      for (let i = this.bonusTargets.length - 1; i >= 0; i--) {
+        const target = this.bonusTargets[i];
+        
+        if (!target || !target.isActive) {
+          this.bonusTargets.splice(i, 1);
+          continue;
+        }
+        
+        target.update(time, delta);
+      }
+      
+      // Spawn bonus targets randomly (every 8-15 seconds)
+      if (time - this.lastBonusSpawnTime > 8000 + Math.random() * 7000) {
+        this.spawnBonusTarget();
+        this.lastBonusSpawnTime = time;
       }
       
       // Update reload wheel if showing
