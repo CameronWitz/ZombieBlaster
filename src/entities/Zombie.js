@@ -59,23 +59,29 @@ export class Zombie {
     this.healthBar = null;
     this.healthBarBg = null;
     
-    /** The post/stand that holds the zombie target */
+    /** Container holding the entire target (post + zombie as one unit) */
+    this.container = null;
+    
+    /** The post/stand graphic within the container */
     this.post = null;
     
     /** Whether spawn animation is complete */
     this.isSpawning = true;
     
+    /** Whether death animation is playing */
+    this.isDying = false;
+    
+    /** Current scale (cached for animations) */
+    this.currentScale = GAME_CONFIG.MIN_SCALE;
+    
     /** Timer for ambient sounds */
     this.nextMoanTime = 0;
     
     try {
-      // Create the post first (behind the zombie)
-      this.post = this.createPost();
+      // Create the target as a single container unit
+      this.createTarget();
       
-      // Create the visual sprite
-      this.sprite = this.createSprite();
-      
-      // Create health bar for multi-hit zombies
+      // Create health bar for multi-hit zombies (outside container, updates separately)
       if (config.health > 1) {
         this.createHealthBar();
       }
@@ -98,54 +104,62 @@ export class Zombie {
   }
   
   /**
-   * Create the post/stand that holds the zombie target
+   * Create the entire target unit (post + zombie) in a container
+   * This allows them to flip as one piece
    */
-  createPost() {
-    // Create a simple post graphic
+  createTarget() {
+    // Create container at zombie's X position
+    // Origin at bottom center so it rotates/flips from the base
+    this.container = this.scene.add.container(this.x, 0);
+    
+    // Post dimensions
+    const postWidth = 10;
+    const postHeight = 50;
+    
+    // Create post graphic
     const postGraphics = this.scene.add.graphics();
-    
-    // Post dimensions (will be scaled with zombie)
-    const postWidth = 8;
-    const postHeight = 60;
-    
-    // Draw the post
     postGraphics.fillStyle(0x4a3728); // Dark wood color
     postGraphics.fillRect(-postWidth / 2, 0, postWidth, postHeight);
+    postGraphics.fillStyle(0x3d2d1f); // Darker grain
+    postGraphics.fillRect(-postWidth / 2 + 2, 5, 3, postHeight - 10);
+    postGraphics.fillStyle(0x5a4738); // Lighter highlight
+    postGraphics.fillRect(postWidth / 2 - 3, 8, 2, postHeight - 16);
     
-    // Add some wood grain detail
-    postGraphics.fillStyle(0x3d2d1f);
-    postGraphics.fillRect(-postWidth / 2 + 1, 5, 2, postHeight - 10);
+    // Position post at bottom of container (post goes DOWN from origin)
+    // Post top is at y=0, extends down to y=postHeight
     
-    // Generate texture
-    const textureKey = `post_${Date.now()}_${Math.random()}`;
-    postGraphics.generateTexture(textureKey, postWidth, postHeight);
-    postGraphics.destroy();
+    // Create zombie sprite
+    const textureKey = `zombie_${this.config.id}`;
+    this.sprite = this.scene.add.sprite(0, 0, textureKey);
+    this.sprite.setOrigin(0.5, 1); // Bottom center
     
-    // Create sprite from texture
-    const post = this.scene.add.sprite(this.x, 0, textureKey);
-    post.setOrigin(0.5, 0); // Top center origin
+    // Store reference on sprite for hit detection
+    this.sprite.setData('zombie', this);
     
-    return post;
+    // Add to container: post behind, zombie in front
+    // Post positioned so its top meets zombie's feet
+    postGraphics.setPosition(0, 0);
+    this.container.add(postGraphics);
+    this.container.add(this.sprite);
+    
+    // Store post reference
+    this.post = postGraphics;
+    
+    // Set container origin to bottom (pivot point for flipping)
+    // Items in container are positioned relative to container origin
+    // Zombie at y=0 with origin bottom = zombie feet at container origin
+    // Post from y=0 going down = post below zombie
   }
   
   /**
-   * Play the spawn animation - target flips up from horizontal like a carnival target
-   * Simulates 3D rotation by combining scaleY with vertical movement
+   * Play the spawn animation - entire target flips up as one unit
    */
   playSpawnAnimation() {
-    const baseScale = this.sprite.scaleX;
-    const baseY = this.sprite.y;
-    const spriteHeight = this.config.hitboxHeight * baseScale;
+    const baseScale = this.currentScale || GAME_CONFIG.MIN_SCALE;
     
-    // Start with zombie "flat" (lying on ground, facing up at sky)
-    this.sprite.setScale(baseScale, 0.05); // Nearly flat
-    this.sprite.setY(baseY + spriteHeight * 0.3); // Offset down since it's "lying flat"
-    this.sprite.setAlpha(0.7);
-    
-    // Flatten post too
-    if (this.post) {
-      this.post.setScale(baseScale, 0.05);
-    }
+    // Start with entire container "flat" (lying down, facing sky)
+    this.container.setScale(baseScale, 0.05);
+    this.container.setAlpha(0.8);
     
     // Hide health bar during spawn
     if (this.healthBar) {
@@ -153,21 +167,19 @@ export class Zombie {
       this.healthBarBg.setAlpha(0);
     }
     
-    // Phase 1: Quick flip up with arc motion (like spring-loaded target)
+    // Flip up the entire container as one unit
     this.scene.tweens.add({
-      targets: this.sprite,
-      scaleY: baseScale * 1.1, // Slight overshoot
-      y: baseY - spriteHeight * 0.1, // Arc up slightly
+      targets: this.container,
+      scaleY: baseScale * 1.08, // Slight overshoot
       alpha: 1,
-      duration: 180,
-      ease: 'Power2.easeOut',
+      duration: 200,
+      ease: 'Back.easeOut',
       onComplete: () => {
-        // Phase 2: Settle back with bounce
+        // Settle with a small bounce
         this.scene.tweens.add({
-          targets: this.sprite,
+          targets: this.container,
           scaleY: baseScale,
-          y: baseY,
-          duration: 120,
+          duration: 150,
           ease: 'Bounce.easeOut',
           onComplete: () => {
             this.isSpawning = false;
@@ -184,24 +196,6 @@ export class Zombie {
         });
       },
     });
-    
-    // Animate post separately (flips up with zombie)
-    if (this.post) {
-      this.scene.tweens.add({
-        targets: this.post,
-        scaleY: baseScale * 1.1,
-        duration: 180,
-        ease: 'Power2.easeOut',
-        onComplete: () => {
-          this.scene.tweens.add({
-            targets: this.post,
-            scaleY: baseScale,
-            duration: 120,
-            ease: 'Bounce.easeOut',
-          });
-        },
-      });
-    }
   }
   
   /**
@@ -274,51 +268,43 @@ export class Zombie {
    * Called every frame to animate movement
    */
   updateVisuals() {
-    if (!this.sprite || !this.sprite.active) return;
+    if (!this.container) return;
     
     // Calculate scale based on depth
-    // Lerp between MIN_SCALE and MAX_SCALE
     const scale = Phaser.Math.Linear(
       GAME_CONFIG.MIN_SCALE,
       GAME_CONFIG.MAX_SCALE,
       this.currentDepth
     );
     
-    // Only update scaleX during normal play (scaleY is handled by spawn/death anims)
-    if (!this.isSpawning) {
-      this.sprite.setScale(scale);
-    } else {
-      this.sprite.setScale(scale, this.sprite.scaleY);
-    }
+    // Store current scale for animations to reference
+    this.currentScale = scale;
     
     // Calculate Y position based on depth
-    // Lerp between FAR_Y and NEAR_Y
     const y = Phaser.Math.Linear(
       GAME_CONFIG.FAR_Y_POSITION,
       GAME_CONFIG.NEAR_Y_POSITION,
       this.currentDepth
     );
-    this.sprite.setY(y);
+    
+    // Update container position (X stays fixed, Y changes with depth)
+    this.container.setPosition(this.x, y);
+    
+    // Scale the container (scaleX always matches depth, scaleY controlled by animations)
+    if (!this.isSpawning && !this.isDying) {
+      this.container.setScale(scale);
+    } else {
+      // During animations, only update scaleX, let animation handle scaleY
+      this.container.setScale(scale, this.container.scaleY);
+    }
     
     // Set render depth (Phaser's z-order)
-    // Higher currentDepth = rendered on top of others
-    // Multiply by 100 to give room for other depth layers
     const renderDepth = Math.floor(this.currentDepth * 100);
-    this.sprite.setDepth(renderDepth);
-    
-    // Update post position and scale (behind zombie)
-    if (this.post) {
-      this.post.setPosition(this.x, y);
-      this.post.setScale(scale);
-      this.post.setDepth(renderDepth - 1); // Behind the zombie
-    }
+    this.container.setDepth(renderDepth);
     
     // Update health bar position and scale if it exists
     if (this.healthBar && this.healthBarBg) {
-      // Get the sprite's actual height after scaling
-      const spriteHeight = this.sprite.displayHeight;
-      
-      // Position health bar above the zombie's head
+      const spriteHeight = this.config.hitboxHeight * scale;
       const healthBarY = y - spriteHeight - 10 * scale;
       
       this.healthBarBg.setPosition(this.x, healthBarY);
@@ -396,12 +382,11 @@ export class Zombie {
   }
   
   /**
-   * Play the death animation (flip back like a carnival target getting knocked down)
+   * Play the death animation - entire target flips back down as one unit
    */
   playDeathAnimation() {
-    const baseScale = this.sprite.scaleX;
-    const baseY = this.sprite.y;
-    const spriteHeight = this.config.hitboxHeight * baseScale;
+    this.isDying = true;
+    const baseScale = this.currentScale || this.container.scaleX;
     
     // Hide health bar immediately
     if (this.healthBar) {
@@ -409,40 +394,28 @@ export class Zombie {
       this.healthBarBg.setAlpha(0);
     }
     
-    // Phase 1: Quick hit reaction - target rocks backward slightly
+    // Phase 1: Hit impact - target wobbles/rocks back
     this.scene.tweens.add({
-      targets: this.sprite,
-      scaleY: baseScale * 1.15, // Stretch slightly (impact)
-      scaleX: baseScale * 0.9,  // Compress width
-      y: baseY - 5,             // Pop up slightly from impact
-      duration: 60,
-      ease: 'Power1.easeOut',
+      targets: this.container,
+      scaleY: baseScale * 1.12, // Stretch from impact
+      scaleX: baseScale * 0.92, // Compress width
+      duration: 70,
+      ease: 'Power2.easeOut',
       onComplete: () => {
-        // Phase 2: Fall backward with arc
+        // Phase 2: Fall backward - flip down
         this.scene.tweens.add({
-          targets: this.sprite,
-          scaleY: 0.05,                    // Flatten (flip backward)
-          scaleX: baseScale * 0.95,        // Slight compression
-          y: baseY + spriteHeight * 0.4,   // Drop down as it flattens
-          alpha: 0.6,
-          duration: 200,
-          ease: 'Power2.easeIn', // Accelerate like falling
+          targets: this.container,
+          scaleY: 0.02,            // Flatten completely
+          scaleX: baseScale,       // Return to normal width
+          alpha: 0.5,
+          duration: 180,
+          ease: 'Power3.easeIn',   // Accelerate like gravity
           onComplete: () => {
             this.destroy();
           },
         });
       },
     });
-    
-    // Animate post falling with the target
-    if (this.post) {
-      this.scene.tweens.add({
-        targets: this.post,
-        scaleY: 0.05,
-        duration: 260,
-        ease: 'Power2.easeIn',
-      });
-    }
   }
   
   /**
@@ -502,19 +475,15 @@ export class Zombie {
   destroy() {
     this.isAlive = false;
     
-    // Destroy sprite
-    if (this.sprite) {
-      this.sprite.destroy();
+    // Destroy the container (this also destroys all children including sprite and post)
+    if (this.container) {
+      this.container.destroy();
+      this.container = null;
       this.sprite = null;
-    }
-    
-    // Destroy post
-    if (this.post) {
-      this.post.destroy();
       this.post = null;
     }
     
-    // Destroy health bar
+    // Destroy health bar (not in container)
     if (this.healthBar) {
       this.healthBar.destroy();
       this.healthBar = null;
@@ -526,13 +495,26 @@ export class Zombie {
   }
   
   /**
-   * Get the sprite's bounding box (for hit detection)
+   * Get the zombie's bounding box for hit detection
+   * Accounts for container position and scale
    * 
    * @returns {Phaser.Geom.Rectangle}
    */
   getBounds() {
-    if (!this.sprite) return new Phaser.Geom.Rectangle(0, 0, 0, 0);
-    return this.sprite.getBounds();
+    if (!this.container || !this.sprite) {
+      return new Phaser.Geom.Rectangle(0, 0, 0, 0);
+    }
+    
+    // Calculate bounds based on container position and scale
+    const scale = this.container.scaleX; // Use scaleX as the "true" scale
+    const width = this.config.hitboxWidth * scale;
+    const height = this.config.hitboxHeight * scale;
+    
+    // Container position is at the zombie's feet (bottom center)
+    const x = this.container.x - width / 2;
+    const y = this.container.y - height;
+    
+    return new Phaser.Geom.Rectangle(x, y, width, height);
   }
 }
 
