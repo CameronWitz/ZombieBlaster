@@ -55,9 +55,18 @@ export class Zombie {
     /** Whether this zombie is active/alive */
     this.isAlive = true;
     
+    /** Health bar graphics (only for zombies with HP > 1) */
+    this.healthBar = null;
+    this.healthBarBg = null;
+    
     try {
       // Create the visual sprite
       this.sprite = this.createSprite();
+      
+      // Create health bar for multi-hit zombies
+      if (config.health > 1) {
+        this.createHealthBar();
+      }
       
       // Initial position and scale
       this.updateVisuals();
@@ -68,6 +77,35 @@ export class Zombie {
       console.error(error.stack);
       throw error;
     }
+  }
+  
+  /**
+   * Create a health bar above the zombie
+   * Only called for zombies with more than 1 HP
+   */
+  createHealthBar() {
+    const barWidth = 50;
+    const barHeight = 6;
+    
+    // Background (dark, shows missing health)
+    this.healthBarBg = this.scene.add.rectangle(
+      this.x,
+      0,  // Y will be set in updateVisuals
+      barWidth,
+      barHeight,
+      0x333333
+    );
+    this.healthBarBg.setOrigin(0.5, 0.5);
+    
+    // Foreground (green/yellow/red based on health)
+    this.healthBar = this.scene.add.rectangle(
+      this.x,
+      0,
+      barWidth - 2,
+      barHeight - 2,
+      0x00ff00
+    );
+    this.healthBar.setOrigin(0.5, 0.5);
   }
   
   /**
@@ -125,7 +163,25 @@ export class Zombie {
     // Set render depth (Phaser's z-order)
     // Higher currentDepth = rendered on top of others
     // Multiply by 100 to give room for other depth layers
-    this.sprite.setDepth(Math.floor(this.currentDepth * 100));
+    const renderDepth = Math.floor(this.currentDepth * 100);
+    this.sprite.setDepth(renderDepth);
+    
+    // Update health bar position and scale if it exists
+    if (this.healthBar && this.healthBarBg) {
+      // Get the sprite's actual height after scaling
+      const spriteHeight = this.sprite.displayHeight;
+      
+      // Position health bar above the zombie's head
+      const healthBarY = y - spriteHeight - 10 * scale;
+      
+      this.healthBarBg.setPosition(this.x, healthBarY);
+      this.healthBarBg.setScale(scale);
+      this.healthBarBg.setDepth(renderDepth + 1);
+      
+      this.healthBar.setPosition(this.x, healthBarY);
+      this.healthBar.setScale(scale);
+      this.healthBar.setDepth(renderDepth + 2);
+    }
   }
   
   /**
@@ -146,9 +202,34 @@ export class Zombie {
       }
     });
     
+    // Update health bar
+    this.updateHealthBar();
+    
     // Check for death
     if (this.health <= 0) {
       this.die();
+    }
+  }
+  
+  /**
+   * Update the health bar width and color based on current health
+   */
+  updateHealthBar() {
+    if (!this.healthBar) return;
+    
+    const healthPercent = Math.max(0, this.health / this.config.health);
+    
+    // Update width (base width is 48 = 50 - 2 for padding)
+    const baseWidth = 48;
+    this.healthBar.width = baseWidth * healthPercent;
+    
+    // Update color based on health percentage
+    if (healthPercent > 0.6) {
+      this.healthBar.setFillStyle(0x00ff00); // Green
+    } else if (healthPercent > 0.3) {
+      this.healthBar.setFillStyle(0xffff00); // Yellow
+    } else {
+      this.healthBar.setFillStyle(0xff0000); // Red
     }
   }
   
@@ -171,10 +252,15 @@ export class Zombie {
    * Play the death animation (flip back)
    */
   playDeathAnimation() {
+    // Build array of targets for the tween
+    const targets = [this.sprite];
+    if (this.healthBar) targets.push(this.healthBar);
+    if (this.healthBarBg) targets.push(this.healthBarBg);
+    
     // Tween: rotate back (like a target flipping down)
     // and fade out
     this.scene.tweens.add({
-      targets: this.sprite,
+      targets: targets,
       scaleY: 0,          // Flatten vertically (flip effect)
       alpha: 0.5,         // Fade slightly
       duration: 200,
@@ -223,9 +309,20 @@ export class Zombie {
   destroy() {
     this.isAlive = false;
     
+    // Destroy sprite
     if (this.sprite) {
       this.sprite.destroy();
       this.sprite = null;
+    }
+    
+    // Destroy health bar
+    if (this.healthBar) {
+      this.healthBar.destroy();
+      this.healthBar = null;
+    }
+    if (this.healthBarBg) {
+      this.healthBarBg.destroy();
+      this.healthBarBg = null;
     }
   }
   
