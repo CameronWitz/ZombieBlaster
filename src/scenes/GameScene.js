@@ -148,6 +148,26 @@ export class GameScene extends Phaser.Scene {
     
     // Send to back (lowest depth)
     bg.setDepth(-1);
+    
+    // DEBUG: Draw spawn position guides (toggle with DEBUG_MODE in config)
+    console.log('DEBUG_MODE:', GAME_CONFIG.DEBUG_MODE);
+    if (GAME_CONFIG.DEBUG_MODE) {
+      console.log('Drawing debug lines at FAR_Y:', GAME_CONFIG.FAR_Y_POSITION, 'NEAR_Y:', GAME_CONFIG.NEAR_Y_POSITION);
+      this.debugLines = this.add.graphics();
+      this.debugLines.setDepth(500);
+      
+      // FAR_Y line (where zombies spawn) - CYAN
+      this.debugLines.lineStyle(2, 0x00ffff, 0.8);
+      this.debugLines.lineBetween(0, GAME_CONFIG.FAR_Y_POSITION, GAME_CONFIG.WIDTH, GAME_CONFIG.FAR_Y_POSITION);
+      
+      // NEAR_Y line (where zombies reach player) - RED  
+      this.debugLines.lineStyle(2, 0xff0000, 0.8);
+      this.debugLines.lineBetween(0, GAME_CONFIG.NEAR_Y_POSITION, GAME_CONFIG.WIDTH, GAME_CONFIG.NEAR_Y_POSITION);
+      
+      // Labels
+      this.add.text(10, GAME_CONFIG.FAR_Y_POSITION - 20, `FAR_Y: ${GAME_CONFIG.FAR_Y_POSITION}`, { fontSize: '14px', color: '#00ffff' }).setDepth(501);
+      this.add.text(10, GAME_CONFIG.NEAR_Y_POSITION + 5, `NEAR_Y: ${GAME_CONFIG.NEAR_Y_POSITION}`, { fontSize: '14px', color: '#ff0000' }).setDepth(501);
+    }
   }
   
   /**

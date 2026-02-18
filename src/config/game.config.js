@@ -7,6 +7,14 @@
 
 export const GAME_CONFIG = {
   // ===================
+  // DEBUG SETTINGS
+  // ===================
+  
+  /** Show debug visualizations (spawn lines, hitboxes, etc.) */
+  DEBUG_MODE: true,
+  
+  
+  // ===================
   // DISPLAY SETTINGS
   // ===================
   
@@ -67,8 +75,8 @@ export const GAME_CONFIG = {
   MAX_SCALE: 1.1,
   
   /** Y position at far depth (higher on screen = further away) */
-  // Should align with horizon in background (~height * 0.58)
-  FAR_Y_POSITION: 420,
+  // Should align with where dark foreground meets hills (~height * 0.72)
+  FAR_Y_POSITION: 520,
   
   /** Y position at near depth (lower on screen = closer) */
   // Foreground position, zombies "reach" the player here
